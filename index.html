@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guardar pixel art</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Rubik:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#1A1C2C,#11121C);--panel:light-dark(#29366F,#1E2650);--ink:#F4F4F4;--soft:#B8C2DA;--acc:#FFCD75}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;min-height:100vh}
+main{max-width:720px;margin:0 auto;padding:24px 16px 40px;display:grid;gap:20px}
+h1{font:700 36px/1.05 "Pixelify Sans",Rubik,sans-serif;margin:0}
+p{margin:0;color:var(--soft)}
+.stage{background:var(--panel);border-radius:20px;padding:20px;display:grid;place-items:center}
+canvas#view{width:min(100%,420px);aspect-ratio:1;image-rendering:pixelated;border-radius:6px;
+ background:repeating-conic-gradient(#C8CCD8 0 25%,#FFFFFF 0 50%) 0 0/calc(100%/8) calc(100%/8)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row span{color:var(--soft);margin-inline-end:4px}
+button{font:500 16px Rubik,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:2px solid #8B9BB4;background:transparent;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:#1A1C2C;border-color:var(--ink)}
+button.main{background:var(--acc);color:#1A1C2C;border-color:var(--acc);font-weight:700;width:100%;min-height:52px;font-size:18px}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#msg{min-height:1.5em;color:var(--acc)}
+#alt{display:none;gap:8px;justify-items:center}
+#alt img{width:160px;image-rendering:pixelated;background:repeating-conic-gradient(#C8CCD8 0 25%,#FFFFFF 0 50%) 0 0/20px 20px;border-radius:6px}
+</style>
+</head>
+<body>
+<main>
+ <div>
+  <h1>Tu pixel art</h1>
+  <p id="sub">Así queda. Lo gris y blanco a cuadros es transparente.</p>
+ </div>
+ <div class="stage"><canvas id="view" width="8" height="8" role="img" aria-label="Dibujo de pixel art"></canvas></div>
+ <div class="row" id="scales"><span>Tamaño</span></div>
+ <button class="main" id="save">Guardar PNG</button>
+ <p id="msg" role="status"></p>
+ <div id="alt"><p>Si no se guarda, mantené apretada la imagen y elegí guardarla.</p><img id="altimg" alt="Tu pixel art como PNG"></div>
+</main>
+<script>
+{
+const PAL=[null,"#1A1C2C","#FFFFFF","#8B9BB4","#5D275D","#B13E53","#EF7D57","#FFCD75","#A7F070","#38B764","#257179","#29366F","#3B5DC9","#41A6F6","#73EFF7","#F4A6C8"];
+const SAMPLE="px8-0000000005500550555555555555555505555550005555000005500000000000";
+const $=i=>document.getElementById(i);
+let n=8,px=[],scale=16,dl=null;
+function parse(h){
+ const m=/^px(\d{1,2})-([0-9a-f]+)$/.exec(h);
+ if(!m)return false;
+ const s=+m[1];if(s<2||s>32||m[2].length!==s*s)return false;
+ n=s;px=[...m[2]].map(c=>parseInt(c,16));return true;
+}
+function draw(c,k){
+ c.width=n*k;c.height=n*k;const g=c.getContext("2d");g.clearRect(0,0,c.width,c.height);
+ px.forEach((v,i)=>{if(v&&PAL[v]){g.fillStyle=PAL[v];g.fillRect((i%n)*k,Math.floor(i/n)*k,k,k)}});
+}
+function load(){
+ const h=decodeURIComponent(location.hash.slice(1));
+ if(!parse(h)){parse(SAMPLE);$("sub").textContent="No llegó ningún dibujo desde el widget, así que muestro uno de ejemplo."}
+ else $("sub").textContent="Llegó tu dibujo de "+n+"×"+n+". Lo gris y blanco a cuadros es transparente.";
+ const v=$("view");draw(v,1);v.style.backgroundSize=`calc(100%/${n}) calc(100%/${n})`;
+ renderScales();
+}
+function renderScales(){
+ const box=$("scales");box.querySelectorAll("button").forEach(b=>b.remove());
+ [1,8,16,32].forEach(k=>{const b=document.createElement("button");b.type="button";b.textContent=(n*k)+" px";
+  b.setAttribute("aria-pressed",k===scale);b.onclick=()=>{scale=k;renderScales()};box.append(b)});
+}
+function blob(){const c=document.createElement("canvas");draw(c,scale);return new Promise(r=>c.toBlob(r,"image/png"))}
+async function showAlt(b){$("altimg").src=URL.createObjectURL(b);$("alt").style.display="grid"}
+$("save").onclick=async()=>{
+ const b=await blob();const name="pixel-art-"+(n*scale)+"px.png";
+ if(!dl){const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();$("msg").textContent="Listo, se descargó "+name+".";return showAlt(b)}
+ try{await dl.save({filename:name,data:b});$("msg").textContent="Listo, se guardó "+name+"."}
+ catch(e){const c=e&&e.code;
+  $("msg").textContent=c==="declined"?"No se guardó.":c==="host_unavailable"?"Esta app no deja guardar archivos. Abrilo en el navegador o usá la imagen de abajo.":"No se pudo guardar ("+(c||"error")+").";
+  if(c!=="declined")showAlt(b)}
+};
+addEventListener("hashchange",load);
+load();
+
+}
+</script>
+</body>
+</html>
